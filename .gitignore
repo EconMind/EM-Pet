@@ -1,0 +1,9 @@
+*.pem
+*.key
+*.exe
+*.msi
+*.zip
+*.bin
+EM-Pet-*.json
+.DS_Store
+__pycache__/
