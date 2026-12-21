@@ -148,7 +148,7 @@ func (p *pet) linkResult(event petlink.Event, first bool, now time.Time) {
 	a.key = event.Key
 	a.message = "Your collection is up to date."
 	if len(p.Synced) == 0 {
-		a.message = "Claim a charm on your medal wall."
+		a.message = "No synced charms yet. See My medal wall."
 	}
 	if first && p.mode == "account" && len(p.Synced) > 0 {
 		p.change("")
