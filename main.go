@@ -12,6 +12,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/EconMind/EM-Pet/internal/petlink"
 	"github.com/EconMind/EM-Pet/internal/updates"
 	"github.com/hajimehoshi/ebiten/v2"
 	"github.com/hajimehoshi/ebiten/v2/audio"
@@ -41,6 +42,7 @@ type answer struct {
 	err error
 }
 type pet struct {
+	account accountState
 	collection
 	path                            string
 	sprite, badge                   *ebiten.Image
@@ -94,7 +96,7 @@ func (p *pet) feedback(s string) {
 }
 func (p *pet) toggle() {
 	if p.Selected != globe {
-		p.change("redeem")
+		p.change("account")
 		return
 	}
 	if p.song.IsPlaying() {
@@ -114,7 +116,7 @@ func (p *pet) toggle() {
 	p.feedback("Playing")
 }
 func (p *pet) selectNext() {
-	items := append([]string{emblem}, p.Owned...)
+	items := petlink.Items(p.Owned, p.Synced)
 	c := p.collection
 	c.Selected = items[(slices.Index(items, c.Selected)+1)%len(items)]
 	if p.save(c) {
@@ -221,6 +223,7 @@ func (p *pet) Update() error {
 	if p.song.IsPlaying() {
 		p.snow += .009
 	}
+	p.accountTick()
 	p.accept()
 	x, y := p.cursor()
 	active := p.hitTest(x, y)
@@ -237,10 +240,17 @@ func (p *pet) Update() error {
 	left := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonLeft)
 	right := inpututil.IsMouseButtonJustPressed(ebiten.MouseButtonRight)
 	if just(ebiten.KeyEscape) && !p.busy {
+		if p.mode == "account" {
+			p.cancelLogin()
+		}
 		if p.mode == "" {
 			return ebiten.Termination
 		}
 		p.change("")
+		return nil
+	}
+	if p.mode == "account" {
+		p.accountInput(x, y, left)
 		return nil
 	}
 	if p.mode == "ring" {
@@ -315,6 +325,7 @@ func main() {
 		return
 	}
 	path := filepath.Join(dir, "collection.json")
+	_, statErr := os.Stat(path)
 	owned, err := load(path)
 	must(err)
 	ctx := audio.NewContext(44100)
@@ -330,6 +341,7 @@ func main() {
 	ebiten.SetRunnableOnUnfocused(true)
 	ebiten.SetTPS(30)
 	p := &pet{
+		account:    accountState{welcome: os.IsNotExist(statErr)},
 		collection: owned, path: path, dpi: 1, hit: -100,
 		alpha: mask(picture), sprite: ebiten.NewImageFromImage(picture),
 		badge: ebiten.NewImageFromImage(badge), song: player,
@@ -339,5 +351,7 @@ func main() {
 		p.fetchIcon(i)
 	}
 	go updates.Watch(dir)
+	defer p.endPoll()
+	defer p.cancelLogin()
 	must(ebiten.RunGameWithOptions(p, &ebiten.RunGameOptions{ScreenTransparent: true}))
 }

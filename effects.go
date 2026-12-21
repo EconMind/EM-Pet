@@ -78,6 +78,10 @@ func (c ui) row(x, y, top, highlight int, names [3]string) {
 	}
 }
 func (p *pet) drawForm(c ui, x, y int) {
+	if p.mode == "account" {
+		p.drawAccount(c, x, y)
+		return
+	}
 	title, hint, action := "Redeem a charm", "Copy the code from your medal wall.", "Redeem"
 	if p.mode == "edit" {
 		title, hint, action = "Edit shortcut", "Enter a website or clear it to remove.", "Save"
@@ -139,6 +143,16 @@ func (p *pet) drawRing(c ui, x, y int) {
 	if p.tick < p.flashUntil {
 		hint = p.flash
 	}
+	bg, fg := panel, accent
+	if accountAt(x, y) {
+		bg, fg = cream, navy
+	}
+	c.box(48, 205, 148, 32, 11, bg)
+	caption := "Sign in / offline"
+	if p.LinkID != "" {
+		caption = "Account"
+	}
+	c.label(caption, 122, 226, fg)
 	c.label(hint, 172, 253, muted)
 	c.row(x, y, 266, 0, [3]string{"Redeem", "Switch", "Done"})
 	scale, pin := "Compact", "Unpin"
@@ -201,7 +215,7 @@ func (p *pet) Draw(dst *ebiten.Image) {
 	} else if p.hover && !p.dragging {
 		msg := "Hold for menu"
 		if p.Selected != globe {
-			msg = "Tap to redeem"
+			msg = "Tap for account"
 		} else if p.song != nil && p.song.IsPlaying() {
 			msg = "Pause"
 		}
