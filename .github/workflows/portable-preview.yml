@@ -1,0 +1,120 @@
+name: EM-Pet portable preview
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/portable-preview.yml'
+  workflow_dispatch:
+    inputs:
+      confirmation:
+        description: 'To publish, enter v1.2.0-beta.1 on main. Leave empty to verify only.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 20
+    outputs:
+      publish: ${{ steps.intent.outputs.publish }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Verify Go dependencies and test the device protocol and updater
+        run: |
+          go mod download
+          go mod verify
+          go vet ./...
+          GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go vet ./...
+          go test -race ./internal/...
+      - name: Package only and verify both architectures after unzipping
+        run: |
+          mkdir packages
+          python3 -B build.py packages "$RUNNER_TEMP/desktop" all --package-only --adhoc
+          cd packages
+          shasum -a 256 --check SHA256SUMS
+      - name: Check explicit preview release intent
+        id: intent
+        if: >-
+          github.repository == 'EconMind/EM-Pet' && github.ref == 'refs/heads/main' &&
+          ((github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish EM-Pet v1.2.0-beta.1 ')) ||
+          (github.event_name == 'workflow_dispatch' && inputs.confirmation == 'v1.2.0-beta.1'))
+        run: echo 'publish=yes' >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: steps.intent.outputs.publish == 'yes'
+        with:
+          name: portable-preview
+          path: packages/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
+
+  prerelease:
+    needs: check
+    if: >-
+      needs.check.outputs.publish == 'yes' && github.repository == 'EconMind/EM-Pet' &&
+      github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency: em-pet-v1-2-0-beta-1
+    permissions:
+      contents: write
+      attestations: write
+      id-token: write
+    env:
+      TAG: v1.2.0-beta.1
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: portable-preview
+          path: packages
+      - name: Verify the transferred files and reject existing tags
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          sha256sum EM-Pet-Windows-x64.exe EM-Pet-Windows-x64.zip EM-Pet-macOS-Universal.zip | cmp - SHA256SUMS
+          test "$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$TAG" --jq 'length')" = 0
+      - name: Attach GitHub build provenance to the precise files
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: |
+            packages/EM-Pet-Windows-x64.exe
+            packages/EM-Pet-Windows-x64.zip
+            packages/EM-Pet-macOS-Universal.zip
+            packages/SHA256SUMS
+          create-storage-record: false
+      - name: Publish an opt-in preview with no stable update payload
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd packages
+          cat > "$RUNNER_TEMP/preview.md" <<'NOTES'
+          **Optional Christmas preview.** The stable release and automatic updates are unchanged.
+
+          - Windows x64 has a portable EXE and a ZIP containing the same file. No installer or administrator rights are needed. There is no Authenticode publisher signature.
+          - macOS 14+ supports Apple silicon and Intel. The app has an ad hoc integrity signature. It does not have a Developer ID or Apple notarization.
+          - Your device may block the preview. Keep security protections enabled. Your medal remains on the website even if you cannot run EM-Pet.
+
+          After claiming a charm at [EconMind](https://econmind.group/profile/#medals), choose **Sign in**. Check the eight characters on both screens and approve only your own request. If the website reports that pairing is unavailable, **Redeem** remains available. **Offline** keeps previously saved charms on this device. A browser sign-out does not disconnect a paired computer.
+
+          To check a downloaded file, compare its SHA-256 to SHA256SUMS or use `gh attestation verify FILE --repo EconMind/EM-Pet`. GitHub provenance identifies the build, independently of OS publisher trust.
+
+          This preview will not downgrade to 1.0 automatically. Keep your previous install. Sign out of the preview and disconnect the device on your medal wall before switching back. Older clients use Redeem.
+          NOTES
+          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --prerelease --latest=false --title 'EM-Pet 1.2.0 Beta 1 · Christmas preview' \
+            --notes-file "$RUNNER_TEMP/preview.md" \
+            EM-Pet-Windows-x64.exe EM-Pet-Windows-x64.zip EM-Pet-macOS-Universal.zip SHA256SUMS

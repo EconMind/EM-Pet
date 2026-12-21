@@ -29,7 +29,7 @@ Shortcuts open in the system browser. For non-EconMind icons the app requests on
 
 ## Build
 
-From the repository root on Windows, use Go 1.26.1, Python 3.11+ and the Windows SDK SignTool for releases. Only macOS packaging needs FFmpeg. The output directory must exist. Existing packages are never overwritten.
+From the repository root on Windows, use Go 1.26.1, Python 3.11+ and the Windows SDK SignTool for releases. The output directory must exist. Existing packages are never overwritten.
 
 ```powershell
 go mod verify
@@ -39,6 +39,22 @@ python build.py <output-directory> <build-cache-directory> win
 ```
 
 Omit the final win argument to build both platforms, or use mac for macOS alone. The ZIP and standalone EXE are identical builds. A preview build is unsigned and may be blocked by system policy. Never disable OS protections to run it. Publish preview builds only on a clearly labeled prerelease, without changing the stable updater. The script runs the Windows executable with --check to verify embedded media. Run node melody.mjs only to regenerate the tune. These are local test builds. Sign the Windows executable with an organization-approved, publicly trusted Authenticode identity and a SHA-256 timestamp. Sign and notarize macOS builds before public distribution. Test both on actual devices.
+
+## Portable preview verification
+
+On macOS, use an empty output directory and a separate build directory.
+
+```sh
+mkdir packages
+python3 build.py packages build all --package-only --adhoc
+(cd packages && shasum -a 256 --check SHA256SUMS)
+```
+
+The package-only path checks the final bytes without launching the pet. The x64 ZIP contains exactly the portable EXE. The macOS build generates the original icon sizes using Go, seals the entire app with Apple's ad hoc identity, and runs strict signature and architecture checks again after extraction. An ad hoc seal verifies local integrity. It does not establish an identified developer or Apple notarization. Windows previews lack an Authenticode publisher signature. Either OS can block installation. Leave security protections enabled.
+
+The portable preview workflow checks packaging on pull requests. Only an explicit preview publication on main can transfer archives, attest the exact release files and create the v1.2.0-beta.1 prerelease. It refuses to replace an existing tag. Verify each downloaded file with `gh attestation verify FILE --repo EconMind/EM-Pet` or compare its digest to the release record. The provenance identifies the source repository and workflow. It confers no OS trust. No updater manifest, executable update payload or private signing key is used in this workflow.
+
+Keep your existing installation. Before switching back, sign out of the preview and remove the connection from your medal wall. A client that predates browser sync can use Redeem and its saved offline collection. A later stable updater must use a version greater than 3.
 
 ## Publish a release
 
@@ -51,6 +67,6 @@ signtool sign /sha1 <certificate-thumbprint> /fd SHA256 /tr <timestamp-url> /td 
 node release.mjs <build-cache-directory> <output-directory> <private-key.pem>
 ```
 
-Publish EM-Pet-Windows-x64.exe, EM-Pet-Windows-x64.zip, EM-Pet-macOS-Universal.zip and all three pairs of EM-Pet-{platform}.json and .bin files together as a stable GitHub Release in EconMind/EM-Pet. The medal wall discovers the downloads by these exact names.
+Publish EM-Pet-Windows-x64.exe, EM-Pet-Windows-x64.zip, EM-Pet-macOS-Universal.zip and all three pairs of EM-Pet-{platform}.json and .bin files together as a stable GitHub Release in EconMind/EM-Pet. The medal wall checks the tag, channel, filenames, asset state and hosted digests before linking a compatible build.
 
 The client checks the latest stable GitHub release at startup and every 12 hours. It verifies a signature binding the target OS/architecture, increasing version and SHA-256 digest, checks the downloaded bytes, and runs --check before activation. At next launch the installed launcher verifies the staged executable again. Offline failures leave the installed version and collection usable.
