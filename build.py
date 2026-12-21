@@ -1,19 +1,22 @@
-"""Windows host: Python 3.11 x64 with msilib, FFmpeg and Go. Run from the repository root."""
-import msilib, os, plistlib, struct, subprocess, sys, zipfile
-from msilib import schema, sequence
+"""Build the Windows executable and/or the universal macOS application with Go."""
+import argparse, os, plistlib, struct, subprocess, zipfile
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
 os.chdir(here)
-out = Path(sys.argv[1]).resolve()
-build = Path(sys.argv[2]).resolve()
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument("output", type=Path)
+parser.add_argument("build", type=Path)
+parser.add_argument("platform", choices=("win", "mac", "all"), default="all", nargs="?")
+args = parser.parse_args()
+out = args.output.resolve()
+build = args.build.resolve()
 build.mkdir(parents=True, exist_ok=True)
 assert out.is_dir()
 title = "EM-Pet"
 image = here / "assets/music-box.webp"
 
-def compile_pet(system, arch, name):
-    exe = build / name
+def compile_pet(system, arch, exe):
     flags = "-s -w" + (" -H=windowsgui" if system=="windows" else "")
     subprocess.run(["go","build","-trimpath","-mod=readonly","-buildvcs=false",
                     "-ldflags",flags,"-o",str(exe),"."],
@@ -21,38 +24,19 @@ def compile_pet(system, arch, name):
     return exe
 
 def windows():
-    exe = compile_pet("windows","amd64","EMPet.exe")
-    subprocess.run([exe,"--check"],check=True,timeout=20)
-    package = out/"EM-Pet-Windows-x64.msi"
-    if package.exists(): raise FileExistsError(package)
-    db = msilib.init_database(str(package), schema, title, "{3FFE2450-F3E0-456B-8870-A036AA7D26BE}", "1.0.0","EconMind")
-    summary=db.GetSummaryInformation(2)
-    summary.SetProperty(msilib.PID_WORDCOUNT,10) # Compressed, no elevated privileges.
-    summary.Persist()
-    add=lambda table,rows: msilib.add_data(db,table,rows)
-    add("InstallExecuteSequence",sequence.InstallExecuteSequence)
-    add("InstallUISequence",[row for row in sequence.InstallUISequence if row[2]>0])
-    add("Property",[("ARPNOMODIFY","1"),("INSTALLLEVEL","1")])
-    add("Directory",[("TARGETDIR",None,"SourceDir"),("LocalAppDataFolder","TARGETDIR","."),
-        ("ProgramMenuFolder","TARGETDIR","."),("APPDIR","LocalAppDataFolder","EMPET|EM-Pet")])
-    add("Feature",[("Player",None,title,None,1,1,"APPDIR",0)])
-    add("Component",[("EMPet","{DA3705E1-5422-41BC-9788-E253660B4EBC}","APPDIR",260,None,"Installed")])
-    add("Registry",[("Installed",1,r"Software\EconMind\EMPet","Installed","#1","EMPet")])
-    add("FeatureComponents",[("Player","EMPet")])
-    cab=msilib.CAB("Media.cab")
-    cab.append(str(exe),exe.name,"AppExe")
-    add("File",[("AppExe","EMPet","EMPET.EXE|EMPet.exe",exe.stat().st_size,None,None,512,1)])
-    add("Shortcut",[("StartPet","ProgramMenuFolder","EMPET|"+title,"EMPet","[#AppExe]",None,title,None,None,None,1,"APPDIR")])
-    cab.commit(db)
-    db.Commit()
-    print(package,flush=True)
+    exe = out / "EM-Pet-Windows-x64.exe"
+    if exe.exists():
+        raise FileExistsError(exe)
+    compile_pet("windows", "amd64", exe)
+    subprocess.run([exe, "--check"], check=True, timeout=20)
+    print(f"{exe} (unsigned local build)", flush=True)
 
 def mac():
     # Universal Mach-O, retaining the linker's per-slice signatures.
     fat = bytearray(16384)
     struct.pack_into(">II",fat,0,0xcafebabe,2)
     for i, arch in enumerate(("arm64","amd64")):
-        binary=compile_pet("darwin",arch,arch).read_bytes()
+        binary=compile_pet("darwin",arch,build / arch).read_bytes()
         magic,cpu,sub=struct.unpack_from("<III",binary)
         assert magic==0xfeedfacf and cpu==(0x100000c,0x1000007)[i]
         fat.extend(bytes(-len(fat)%16384))
@@ -60,7 +44,7 @@ def mac():
         fat.extend(binary)
     info=dict(CFBundleName=title,CFBundleDisplayName=title,CFBundleExecutable="EMPet",
               CFBundleIconFile="Globe.icns",CFBundleIdentifier="group.econmind.pet",
-              CFBundlePackageType="APPL",CFBundleVersion="1",CFBundleShortVersionString="1.0.0",
+              CFBundlePackageType="APPL",CFBundleVersion="2",CFBundleShortVersionString="1.0.1",
               LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)
     icons=b""
     for kind,n in [(b"ic07",128),(b"ic08",256),(b"ic09",512)]:
@@ -78,5 +62,5 @@ def mac():
             z.writestr(entry,data,compress_type=zipfile.ZIP_DEFLATED)
     print(package,flush=True)
 
-if "mac" not in sys.argv[3:]: windows()
-if "win" not in sys.argv[3:]: mac()
+if args.platform != "mac": windows()
+if args.platform != "win": mac()
