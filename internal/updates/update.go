@@ -18,7 +18,7 @@ import (
 	"time"
 )
 
-const Version = 1
+const Version = 2
 const endpoint = "https://github.com/EconMind/EM-Pet/releases/latest/download/"
 const limit = 48 << 20
 
