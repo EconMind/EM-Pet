@@ -81,6 +81,7 @@ func (p *pet) hitTest(x, y int) bool {
 	r := p.alpha.Bounds()
 	return p.alpha.AlphaAt(int((u-.09)*float64(r.Dx())/.82), int((v-.055)*float64(r.Dy())/.82)).A > 28
 }
+func accountAt(x, y int) bool { return x >= 48 && x < 196 && y >= 205 && y < 237 }
 func (p *pet) ring(x, y int, right bool) bool {
 	if i := shortcutAt(x, y); i >= 0 {
 		if right || p.Sites[i] == "" {
@@ -95,13 +96,17 @@ func (p *pet) ring(x, y int, right bool) bool {
 	if right {
 		return false
 	}
+	if accountAt(x, y) {
+		p.change("account")
+		return false
+	}
 	switch actionAt(x, y, 266) {
 	case 0:
 		p.change("redeem")
 		return false
 	case 1:
-		if len(p.Owned) == 0 {
-			p.feedback("Redeem a charm first")
+		if len(p.Owned)+len(p.Synced) == 0 {
+			p.feedback("Sign in or redeem a charm first")
 		} else {
 			p.selectNext()
 		}

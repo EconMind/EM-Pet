@@ -28,6 +28,9 @@ type collection struct {
 	Sites             [5]string
 	Selected          string
 	Owned             []string
+	Synced            []string `json:",omitempty"`
+	LinkID            string   `json:",omitempty"`
+	SyncPaused        bool     `json:",omitempty"`
 }
 
 func load(path string) (collection, error) {

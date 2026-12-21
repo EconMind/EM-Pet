@@ -49,7 +49,7 @@ def mac():
         fat.extend(binary)
     info=dict(CFBundleName=title,CFBundleDisplayName=title,CFBundleExecutable="EMPet",
               CFBundleIconFile="Globe.icns",CFBundleIdentifier="group.econmind.pet",
-              CFBundlePackageType="APPL",CFBundleVersion="2",CFBundleShortVersionString="1.1.0",
+              CFBundlePackageType="APPL",CFBundleVersion="3",CFBundleShortVersionString="1.2.0",
               LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)
     icons=b""
     for kind,n in [(b"ic07",128),(b"ic08",256),(b"ic09",512)]:
