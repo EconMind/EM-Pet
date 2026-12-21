@@ -24,9 +24,10 @@ const globe = "globe-2026"
 const emblem = "EconMind"
 
 type collection struct {
-	Sites    [5]string
-	Selected string
-	Owned    []string
+	Compact, Unpinned bool
+	Sites             [5]string
+	Selected          string
+	Owned             []string
 }
 
 func load(path string) (collection, error) {

@@ -17,6 +17,8 @@ func TestOfflineCollection(t *testing.T) {
 	}
 	p := pet{path: path}
 	c.Owned = []string{globe}
+	c.Compact = true
+	c.Unpinned = true
 	c.Selected = globe
 	c.Sites[4] = site("example.org/path")
 	for _, selected := range []string{globe, emblem} {

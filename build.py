@@ -30,6 +30,11 @@ def windows():
     compile_pet("windows", "amd64", exe)
     subprocess.run([exe, "--check"], check=True, timeout=20)
     print(f"{exe} (unsigned local build)", flush=True)
+    # Use Explorer's Extract All dialog, with the same native executable.
+    archive = out / "EM-Pet-Windows-x64.zip"
+    with zipfile.ZipFile(archive, "x", zipfile.ZIP_DEFLATED) as z:
+        z.write(exe, "EM-Pet/EM-Pet.exe")
+    print(archive, flush=True)
 
 def mac():
     # Universal Mach-O, retaining the linker's per-slice signatures.
@@ -44,7 +49,7 @@ def mac():
         fat.extend(binary)
     info=dict(CFBundleName=title,CFBundleDisplayName=title,CFBundleExecutable="EMPet",
               CFBundleIconFile="Globe.icns",CFBundleIdentifier="group.econmind.pet",
-              CFBundlePackageType="APPL",CFBundleVersion="2",CFBundleShortVersionString="1.0.1",
+              CFBundlePackageType="APPL",CFBundleVersion="2",CFBundleShortVersionString="1.1.0",
               LSMinimumSystemVersion="14.0",NSHighResolutionCapable=True)
     icons=b""
     for kind,n in [(b"ic07",128),(b"ic08",256),(b"ic09",512)]:
